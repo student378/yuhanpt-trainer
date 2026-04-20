@@ -901,7 +901,7 @@ async function unlockPhone(studentId) {
   });
 }
 
-// 관리자 인바디 전문가 해석 미리보기
+// 관리자 인바디 전문가 해석 미리보기 (학생앱 동일 구조)
 function showAdminInbodyAnalysis() {
   const weight   = parseFloat(document.getElementById('ibWeight').value)   || 0;
   const muscle   = parseFloat(document.getElementById('ibMuscle').value)   || 0;
@@ -914,11 +914,9 @@ function showAdminInbodyAnalysis() {
   const fCtrl    = parseFloat(document.getElementById('ibFCtrl').value)    || 0;
   const mCtrl    = parseFloat(document.getElementById('ibMCtrl').value)    || 0;
 
-  // 폼이 비어 있으면 회원 선택 후 자동 로드를 안내
   if (weight === 0 && muscle === 0 && fatPct === 0) {
     const sid = document.getElementById('ibMember').value;
     if (!sid) { showToast('⚠️ 먼저 회원을 선택하세요'); return; }
-    // 회원이 선택됐으면 최근 데이터 로드 후 다시 실행
     gasCall({ action: 'getInbody', studentId: sid }, (data) => {
       if (!data || !data.ok || data.data.length === 0) {
         showToast('⚠️ 인바디 데이터가 없습니다. 수치를 직접 입력하세요'); return;
@@ -929,61 +927,82 @@ function showAdminInbodyAnalysis() {
     return;
   }
 
-  const bmiGrade = bmi < 18.5 ? '저체중' : bmi < 23 ? '정상' : bmi < 25 ? '과체중' : bmi < 30 ? '비만' : '고도비만';
-  const fatGrade = fatPct < 20 ? '표준이하' : fatPct < 30 ? '표준' : fatPct < 35 ? '경도비만' : '비만';
-  const muscleRatio = weight > 0 ? (muscle / weight * 100).toFixed(1) : 0;
-  const scoreColor = score >= 80 ? '#16a34a' : score >= 60 ? '#1d4ed8' : '#ef4444';
-
-  let summary = '';
-  if (score >= 80) summary = '우수한 체성분 상태입니다.';
-  else if (score >= 60) summary = `평균 수준(${score}점). 지속적 관리가 필요합니다.`;
-  else summary = `개선 필요(${score}점). 집중 관리 대상입니다.`;
-
-  let dietRec = '';
-  if (fatPct >= 30) dietRec = `고단백 저탄수화물 · 목표칼로리 ${Math.round(bmr * 0.85)}kcal`;
-  else if (muscleRatio < 30) dietRec = `근육 증가 식단 · 목표칼로리 ${Math.round(bmr * 1.15)}kcal`;
-  else dietRec = `균형 유지 식단 · 목표칼로리 ${Math.round(bmr)}kcal`;
-
   const panel = document.getElementById('adminInbodyAnalysisPanel');
+
+  // 학생앱 showExpertAnalysis() 와 동일한 섹션형 구조
+  const muscleRatio = weight > 0 ? (muscle / weight * 100) : 0;
+  const scoreColor  = score >= 80 ? '#16a34a' : score >= 60 ? '#1d4ed8' : '#ef4444';
+
+  // 종합 평가
+  const overalls = [];
+  if (score >= 80) overalls.push({ icon:'🏆', text:'인바디 점수 80점 이상으로 우수한 체성분 상태입니다.', color:'#16a34a' });
+  else if (score >= 60) overalls.push({ icon:'📊', text:`인바디 점수 ${score}점으로 평균 수준입니다. 꾸준한 운동으로 개선 가능합니다.`, color:'#1d4ed8' });
+  else overalls.push({ icon:'⚠️', text:`인바디 점수 ${score}점으로 개선이 필요합니다. 체성분 관리에 집중하세요.`, color:'#ef4444' });
+
+  // 체지방 해석
+  const fatItems = [];
+  if (fatPct >= 35) fatItems.push('비만 수준으로 심혈관 질환 및 대사질환 위험도가 증가합니다.');
+  else if (fatPct >= 30) fatItems.push('경도비만으로 체지방 감량이 우선 과제입니다. 유산소 운동과 식이 조절을 병행하세요.');
+  else if (fatPct >= 20) fatItems.push('표준 체지방 구간입니다. 현재 수준을 유지하며 근육량 증가에 집중하세요.');
+  else fatItems.push('체지방이 낮은 편입니다. 충분한 영양 섭취와 근력 운동으로 근육량을 늘리세요.');
+  if (visceral >= 10) fatItems.push(`내장지방레벨 ${visceral}로 높습니다. 내장지방은 만성질환의 주요 원인이므로 복부 운동과 식단 관리가 시급합니다.`);
+  else fatItems.push(`내장지방레벨 ${visceral}로 정상 범위입니다.`);
+
+  // 근육량 해석
+  const muscleItems = [];
+  if (muscleRatio < 28) muscleItems.push('골격근 비율이 낮습니다. 주 3회 이상 복합 근력 운동(스쿼트, 데드리프트, 벤치프레스)을 권장합니다.');
+  else if (muscleRatio < 35) muscleItems.push('골격근 비율이 표준 수준입니다. 점진적 과부하 원칙으로 지속적인 근육량 증가를 목표로 하세요.');
+  else muscleItems.push('골격근 비율이 우수합니다. 현재 운동 프로그램을 유지하며 체지방 관리에 집중하세요.');
+
+  // 식단 권고
+  const dietItems = [];
+  dietItems.push(`기초대사량(BMR) ${bmr}kcal 기준:`);
+  if (fatPct >= 30) {
+    dietItems.push(`목표 칼로리: 약 ${Math.round(bmr * 0.85)}kcal (BMR의 85%) — 체지방 감량 목적`);
+    dietItems.push('고단백(체중 1kg당 1.5~2g), 저탄수화물 식단을 권장합니다.');
+  } else if (muscleRatio < 30) {
+    dietItems.push(`목표 칼로리: 약 ${Math.round(bmr * 1.15)}kcal (BMR의 115%) — 근육 증가 목적`);
+    dietItems.push('고단백(체중 1kg당 1.8~2.2g), 복합 탄수화물 위주 식단을 권장합니다.');
+  } else {
+    dietItems.push(`목표 칼로리: 약 ${Math.round(bmr * 1.0)}kcal — 현재 체성분 유지`);
+    dietItems.push('균형 잡힌 식단(탄수화물 50%, 단백질 30%, 지방 20%)을 유지하세요.');
+  }
+
+  // 운동 권고
+  const exItems = [];
+  if (wCtrl < 0 || fCtrl < 0) {
+    exItems.push(`체지방 감량 목표(${fCtrl}kg): 유산소 운동(주 4~5회, 30~40분) + 근력 운동(주 3회)`);
+    exItems.push('심박수 60~70% 강도의 지방연소존 유산소를 권장합니다. (걷기+달리기 인터벌)');
+  } else {
+    exItems.push(`근육 증가 목표(+${mCtrl}kg): 근력 운동(주 4~5회) 위주, 유산소 보조(주 2회)`);
+    exItems.push('각 근육군 주 2회 자극, 세트당 8~12회 반복으로 진행하세요.');
+  }
+
+  const sectionHTML = (title, items, icon='▶') => `
+    <div style="margin-bottom:14px;">
+      <div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:8px;">${icon} ${title}</div>
+      ${items.map(t => `<div style="font-size:12px;color:var(--text);line-height:1.7;padding:4px 0 4px 12px;border-left:3px solid var(--primary-pale);">• ${t}</div>`).join('')}
+    </div>`;
+
   panel.innerHTML = `
     <div class="card" style="border:1.5px solid #1d4ed8;margin-top:8px;">
       <div class="card-title">🔬 전문가 해석 미리보기</div>
-      <div style="background:${scoreColor}18;border-radius:10px;padding:10px 12px;margin-bottom:12px;">
-        <div style="font-size:14px;font-weight:700;color:${scoreColor};">인바디 ${score}점 · ${summary}</div>
+      ${overalls.map(o => `
+        <div style="background:${o.color}18;border-radius:10px;padding:12px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start;">
+          <span style="font-size:20px;">${o.icon}</span>
+          <div style="font-size:13px;color:${o.color};font-weight:600;line-height:1.6;">${o.text}</div>
+        </div>`).join('')}
+      ${sectionHTML('체지방 · 비만 평가', fatItems, '📉')}
+      ${sectionHTML('근육량 평가', muscleItems, '💪')}
+      ${sectionHTML('식단 권고', dietItems, '🥗')}
+      ${sectionHTML('운동 방향', exItems, '🏃')}
+      <div style="font-size:11px;color:var(--text-sub);margin-top:8px;padding:8px;background:var(--gray-light);border-radius:8px;">
+        ※ 본 해석은 인바디 수치에 기반한 일반적 가이드이며, 개인별 건강 상태에 따라 조정하세요.
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
-        <div style="background:var(--gray-light);border-radius:8px;padding:10px;">
-          <div style="font-size:11px;color:var(--text-sub);">BMI</div>
-          <div style="font-size:16px;font-weight:800;">${bmi}</div>
-          <div style="font-size:11px;color:var(--text-sub);">${bmiGrade}</div>
-        </div>
-        <div style="background:var(--gray-light);border-radius:8px;padding:10px;">
-          <div style="font-size:11px;color:var(--text-sub);">체지방률</div>
-          <div style="font-size:16px;font-weight:800;">${fatPct}%</div>
-          <div style="font-size:11px;color:var(--text-sub);">${fatGrade}</div>
-        </div>
-        <div style="background:var(--gray-light);border-radius:8px;padding:10px;">
-          <div style="font-size:11px;color:var(--text-sub);">골격근 비율</div>
-          <div style="font-size:16px;font-weight:800;">${muscleRatio}%</div>
-          <div style="font-size:11px;color:var(--text-sub);">${muscleRatio >= 30 ? '표준이상' : '표준이하'}</div>
-        </div>
-        <div style="background:var(--gray-light);border-radius:8px;padding:10px;">
-          <div style="font-size:11px;color:var(--text-sub);">내장지방레벨</div>
-          <div style="font-size:16px;font-weight:800;" style="color:${visceral >= 10 ? '#ef4444' : '#16a34a'}">${visceral}</div>
-          <div style="font-size:11px;color:var(--text-sub);">${visceral >= 10 ? '높음 ⚠️' : '정상'}</div>
-        </div>
-      </div>
-      <div style="font-size:12px;font-weight:700;margin-bottom:6px;">📌 체중 조절 목표</div>
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <div style="flex:1;text-align:center;background:var(--gray-light);border-radius:8px;padding:8px;font-size:13px;font-weight:800;color:${wCtrl>0?'#ef4444':'#16a34a'}">${wCtrl>0?'+':''}${wCtrl}kg<div style="font-size:10px;font-weight:400;color:var(--text-sub);">체중조절</div></div>
-        <div style="flex:1;text-align:center;background:var(--gray-light);border-radius:8px;padding:8px;font-size:13px;font-weight:800;color:${fCtrl>0?'#ef4444':'#16a34a'}">${fCtrl>0?'+':''}${fCtrl}kg<div style="font-size:10px;font-weight:400;color:var(--text-sub);">지방조절</div></div>
-        <div style="flex:1;text-align:center;background:var(--gray-light);border-radius:8px;padding:8px;font-size:13px;font-weight:800;color:#16a34a">+${mCtrl}kg<div style="font-size:10px;font-weight:400;color:var(--text-sub);">근육조절</div></div>
-      </div>
-      <div style="font-size:12px;font-weight:700;margin-bottom:4px;">🥗 식단 권고</div>
-      <div style="font-size:12px;color:var(--text-sub);background:var(--gray-light);padding:8px;border-radius:8px;">${dietRec}</div>
     </div>`;
   panel.scrollIntoView({ behavior: 'smooth' });
 }
+
 
 // ════════════════════════════════
 // Workout Chart 입력
